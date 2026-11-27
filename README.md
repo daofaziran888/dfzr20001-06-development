@@ -60,7 +60,9 @@ npm run dev
 | 精制分级 | `grading` | 分级结果 | 筛号规格、碎末比例、等级判定 |
 | 拼配配方 | `blending` | 拼配批次 | 原料比例、拼配日期、口感评分 |
 | 包装规格 | `packing` | 包装批 | 包装形式、净含量、标签文案 |
-| 仓储养护 | `storage` | 养护记录 | 入库温度、入库湿度、陈化周期 |
+| 仓储养护 | `storage` | 养护记录 | 入库温度、入库湿度、回温阈值、陈化周期 |
+| 回温复测签 | `rewarm_retest` | 回温复测签 | 包装批、箱号、冷柜、实测温度、温度上限、地点、复核结论 |
+| 原仓温度异常 | `temperature_case` | 异常复核单 | 原仓地点、高温暴露、复核结论、结案状态 |
 | 检测报告 | `testing` | 检测报告 | 农残项目、检测机构、报告编号 |
 | 认证资质 | `certification` | 资质证书 | 证书类型、发证机构、有效期至 |
 | 溯源码段 | `trace_code` | 码段 | 起始码号、结束码号、激活日期 |
@@ -68,6 +70,15 @@ npm run dev
 | 样品留样 | `sample` | 留样记录 | 留样编号、取样节点、样品形态 |
 | 不合格处置 | `defect` | 缺陷记录 | 缺陷类型、发现节点、处置方式 |
 | 内审巡查 | `audit` | 巡查记录 | 巡查日期、巡查要点、整改期限 |
+
+## 回温复测与发运放行
+
+- `rewarm_retest` 是“回温复测签”主资源；`temperature_evidence`、`temperature_case`、`loading_request` 分别承载温度证据、原仓异常复核和装车请求。
+- 发运确认可在动作体中携带 `retest_sign_id`、`packing_id`、`box_id`、`request_id`；也可以先把这些字段登记在发运单上。
+- 放行严格匹配包装批和真实箱号；同冷柜其他箱的合格签不能借用。缺少本箱实温或当时地点/产品上限时结论为 `待核`。
+- 迟到高温报警会形成原仓异常待办；目的仓实测/签收不能替原仓结案。原仓复核结案后，可重交同一装车请求。
+- 发运成功时把实际采用温度、上限、证据链和复核记录深拷贝到发运单 `temperature_snapshot`，顶层同时保留 `实际使用温度`、`outbound`、`出仓状态` 字段。
+- 语义化接口位于 `/api/cold-chain/*`，例如 `POST /api/cold-chain/evidence`、`POST /api/cold-chain/exceptions/{id}/review`、`POST /api/cold-chain/shipments/{id}/loading`。
 
 ## 约定
 

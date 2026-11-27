@@ -68,7 +68,8 @@ class BaseModuleService:
         entry = {"id": max((int(row.get("id", 0)) for row in rows), default=0) + 1}
         # 存储 LIST_FIELDS 中的标准字段
         entry.update({field: values.get(field) for field in self.LIST_FIELDS})
-        # 也存储跨模块关联的额外字段（不在 LIST_FIELDS 中但在 values 中提供的）
+        # 保存调用方提供的全部业务关联字段。保留固定白名单是为了向后兼容，
+        # 直接遍历 values 则可让新领域字段（如回温复测签、箱号）无需改基类。
         extra_fields = ["garden_id", "garden_name", "grading_ids", "process_module",
                         "process_entry_id", "packing_id", "packing_name", "defect_ids",
                         "shipment_id", "shipment_no", "upstream_module", "upstream_id",
@@ -78,6 +79,11 @@ class BaseModuleService:
         for ef in extra_fields:
             if ef in values:
                 entry[ef] = values[ef]
+        reserved_keys = {"id", "status", "pending", "abnormal", "frozen"}
+        for key, value in values.items():
+            if key in reserved_keys:
+                continue
+            entry[key] = value
         entry["status"] = self.STATUS_ORDER[0]
         entry["pending"] = True
         entry["abnormal"] = False
@@ -87,10 +93,30 @@ class BaseModuleService:
         store.log_event(self.MODULE, entry["id"], "create", {"module": self.MODULE})
         return entry, []
 
-    def run_action(self, entry_id: int, action: str) -> tuple[dict[str, Any] | None, str]:
+    def run_action(
+        self,
+        entry_id: int,
+        action: str,
+        context: dict[str, Any] | None = None,
+        **kwargs: Any,
+    ) -> tuple[dict[str, Any] | None, str]:
         entry = store.find(self.MODULE, entry_id)
         if entry is None:
             return None, f"{self.ENTITY} {entry_id} 不存在或已归档"
+
+        context = {**(context or {}), **kwargs}
+        # 动作请求可携带关联单据（如 retest_sign_id）。合并到条目，使 on_confirm
+        # 钩子和后续回查都能看到本次请求实际使用的上下文。
+        if context:
+            nested_values = context.get("values")
+            if isinstance(nested_values, dict):
+                for key, value in nested_values.items():
+                    if key not in {"action"} and value is not None:
+                        entry[key] = value
+            for key, value in context.items():
+                if key in {"values", "remark"} or value is None:
+                    continue
+                entry[key] = value
 
         # 冻结检查
         if entry.get("frozen"):
@@ -112,7 +138,13 @@ class BaseModuleService:
 
         # 正向操作钩子
         if target != "已撤回":
-            before, after = self.on_confirm(entry, action)
+            import inspect
+            hook_params = inspect.signature(self.on_confirm).parameters
+            if any(p.kind == inspect.Parameter.VAR_KEYWORD for p in hook_params.values()) \
+                    or "context" in hook_params or len(hook_params) >= 4:
+                before, after = self.on_confirm(entry, action, context)
+            else:
+                before, after = self.on_confirm(entry, action)
             if before is False:
                 return None, after if isinstance(after, str) else "确认操作被业务规则拒绝"
 
@@ -123,7 +155,8 @@ class BaseModuleService:
                 return None, f"{self.ENTITY}撤回操作被业务规则拒绝"
 
         entry["status"] = target
-        entry["pending"] = target != self.STATUS_ORDER[-1]
+        # 已确认/已结案和撤回都不再属于待处理；其余中间状态保持 pending。
+        entry["pending"] = target not in {"已确认", "已结案", "已撤回"}
         entry["abnormal"] = action in self.NEGATIVE_ACTIONS
 
         store.log_event(self.MODULE, entry_id, action, {"from": current, "to": target})

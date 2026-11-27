@@ -116,12 +116,49 @@ export const MODULES: ModuleMeta[] = [
     key: "storage",
     name: "仓储养护",
     entity: "养护记录",
-    desc: "品控员在仓储养护中核对入库温度和陈化周期，由负责人执行记录养护。",
-    fields: ["入库温度", "入库湿度", "陈化周期", "翻仓日期", "登记编号", "负责人", "生效版本", "备注说明"],
+    desc: "品控员在仓储养护中核对入库温度、回温阈值和陈化周期；门开超时后须登记并审核本箱的回温复测签。",
+    fields: ["入库温度", "入库湿度", "回温阈值", "陈化周期", "翻仓日期", "登记编号", "负责人", "生效版本", "备注说明"],
     statuses: ["草稿", "待确认", "已确认", "已撤回"],
-    actions: ["记录养护", "提交确认", "撤回记录"],
-    actionTargets: {"记录养护": "已确认", "提交确认": "待确认", "撤回记录": "已撤回"},
+    actions: ["记录养护", "回温复测", "异常复核", "提交确认", "撤回记录"],
+    actionTargets: {"记录养护": "已确认", "回温复测": "待确认", "异常复核": "已确认", "提交确认": "待确认", "撤回记录": "已撤回"},
     metrics: ["养护记录总数", "待确认记录", "已确认记录"],
+    optionalFields: ["回温阈值", "陈化周期", "翻仓日期", "登记编号", "负责人", "生效版本", "备注说明"],
+  },
+  {
+    key: "rewarm_retest",
+    name: "回温复测签",
+    entity: "回温复测签",
+    desc: "按包装批和真实箱号留存门开超时后的实测温度、温度上限、旧仓/目的仓复核结果；缺少实温时先待核，发运须关联本签。",
+    fields: ["签编号", "包装批ID", "箱号", "冷柜编号", "地点", "实测温度", "温度上限", "复测时间", "证据来源", "复核工位", "复核人", "复核结论", "登记编号", "负责人", "备注说明"],
+    statuses: ["草稿", "待核", "待确认", "已确认", "已撤回"],
+    actions: ["签发回温复测签", "出具复核结果", "提交确认", "撤回记录"],
+    actionTargets: {"签发回温复测签": "已确认", "出具复核结果": "已确认", "提交确认": "待确认", "撤回记录": "已撤回"},
+    metrics: ["复测签总数", "待核/待确认", "已确认复测签"],
+    optionalFields: ["签编号", "冷柜编号", "地点", "实测温度", "温度上限", "复测时间", "证据来源", "复核工位", "复核人", "复核结论", "登记编号", "负责人", "备注说明"],
+  },
+  {
+    key: "temperature_case",
+    name: "原仓温度异常",
+    entity: "异常复核单",
+    desc: "门开超时、迟到高温报警等未复核暴露记录保留在原仓待办；目的仓实测或签收不能替代原仓签结。",
+    fields: ["异常编号", "箱号", "包装批ID", "冷柜编号", "原仓地点", "异常原因", "复核人", "复核结论", "登记编号", "负责人", "备注说明"],
+    statuses: ["待复核", "待核", "已结案"],
+    actions: ["异常复核"],
+    actionTargets: {"异常复核": "已结案"},
+    metrics: ["异常单总数", "待复核", "已结案"],
+    optionalFields: ["异常编号", "箱号", "包装批ID", "冷柜编号", "原仓地点", "异常原因", "复核人", "复核结论", "登记编号", "负责人", "备注说明"],
+  },
+  {
+    key: "warehouse_shift",
+    name: "仓值班次",
+    entity: "仓值班次",
+    desc: "存在未结案原仓温度暴露时不能结案；复核完成后可关闭原仓当班。",
+    fields: ["location", "地点", "shift", "班次", "reviewer", "复核人", "closed_at"],
+    statuses: ["当班中", "已结案"],
+    actions: ["结案"],
+    actionTargets: {"结案": "已结案"},
+    metrics: ["班次总数", "当班中", "已结案"],
+    optionalFields: ["location", "地点", "shift", "班次", "reviewer", "复核人", "closed_at"],
   },
   {
     key: "testing",
@@ -160,12 +197,13 @@ export const MODULES: ModuleMeta[] = [
     key: "shipment",
     name: "发运交接",
     entity: "发运单",
-    desc: "品控员在发运交接中核对收货方和物流单号，由负责人执行确认发运。",
-    fields: ["收货方", "物流单号", "发运日期", "承运单位", "登记编号", "负责人", "生效版本", "备注说明"],
+    desc: "装车员确认发运时须关联本包装批、本箱的回温复测签；系统按当时证据判断是否真正出仓，并快照实际温度凭证。",
+    fields: ["收货方", "物流单号", "发运日期", "承运单位", "包装批ID", "箱号", "回温复测签ID", "出仓状态", "实际使用温度", "登记编号", "负责人", "生效版本", "备注说明"],
     statuses: ["草稿", "待确认", "已确认", "已撤回"],
     actions: ["确认发运", "提交确认", "撤回记录"],
     actionTargets: {"确认发运": "已确认", "提交确认": "待确认", "撤回记录": "已撤回"},
     metrics: ["发运单总数", "待确认发运单", "已确认发运单"],
+    optionalFields: ["包装批ID", "箱号", "回温复测签ID", "出仓状态", "实际使用温度", "登记编号", "负责人", "生效版本", "备注说明"],
   },
   {
     key: "sample",
@@ -206,8 +244,26 @@ export const MODULE_BY_KEY: Map<string, ModuleMeta> = new Map(
   MODULES.map((item) => [item.key, item]),
 )
 
+const MODULE_ALIASES: Record<string, string> = {
+  rewarm_retests: "rewarm_retest",
+  "rewarm-retest": "rewarm_retest",
+  retest: "rewarm_retest",
+  retest_sign: "rewarm_retest",
+  retest_signs: "rewarm_retest",
+  temperature_retest: "rewarm_retest",
+  temperature_recheck: "rewarm_retest",
+  temperature_review: "rewarm_retest",
+  cold_chain: "rewarm_retest",
+  temperature_exception: "temperature_case",
+  storage_exception: "temperature_case",
+  exception_review: "temperature_case",
+  shift: "warehouse_shift",
+  shifts: "warehouse_shift",
+}
+
 export function moduleMeta(key: string): ModuleMeta {
-  const meta = MODULE_BY_KEY.get(key)
+  const resolvedKey = MODULE_ALIASES[key] ?? key
+  const meta = MODULE_BY_KEY.get(resolvedKey) ?? MODULE_BY_KEY.get(key)
   if (!meta) throw new Error(`没有登记名为 ${key} 的业务模块`)
   return meta
 }

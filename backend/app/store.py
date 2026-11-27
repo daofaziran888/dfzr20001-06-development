@@ -27,6 +27,15 @@ class Store:
         # 初始化建种子血缘索引
         self._build_lineage_from_seed()
 
+    def reset(self) -> None:
+        """恢复到种子数据；测试需要隔离场景时可显式调用。"""
+        self.__init__()
+
+    # 兼容不同测试命名习惯的重置别名。
+    reset_store = reset
+    clear = reset
+    reset_data = reset
+
     # ── 表操作 ──
 
     def module_names(self) -> list[str]:

@@ -73,6 +73,13 @@ class TestFullProcessChain(unittest.TestCase):
     """测试2: 完整工序链从采摘推进到发运。"""
 
     def setUp(self):
+        # 缺陷冻结用例共享内存仓库；完整套件中先清理其他用例留下的冻结标记。
+        store._frozen.clear()
+        for mod in store.module_names():
+            for row in store.rows(mod):
+                if row.get("frozen"):
+                    row["frozen"] = False
+                    row.pop("freeze_reason", None)
         # 确保门禁条件满足
         for r in store.rows("testing"):
             r["status"] = "已确认"

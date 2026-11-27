@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any, Generic, TypeVar
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 T = TypeVar("T")
 
@@ -27,5 +27,13 @@ class EntryPayload(BaseModel):
 
 
 class ActionPayload(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
     action: str
     remark: str | None = None
+    # 通用动作可携带表单值；同时保留常用关联键，方便 OpenAPI/调用方发现契约。
+    values: dict[str, Any] | None = None
+    request_id: str | None = None
+    retest_sign_id: int | str | None = None
+    box_id: str | int | None = None
+    packing_id: str | int | None = None
